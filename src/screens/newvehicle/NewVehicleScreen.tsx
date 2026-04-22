@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useEffect} from 'react';
 import {
   View,
   TouchableOpacity,
@@ -6,16 +6,23 @@ import {
   StyleSheet,
   Alert,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import {Colors} from '../../constants/colors';
 import {useAppDispatch, useAppSelector} from '../../store/hooks';
 import {
-  nextStep,
   prevStep,
-  setStep,
   resetVehicleCreate,
+  clearSubmitError,
+  submitTransporter,
+  submitTransporterAccess,
+  submitDevice,
+  submitVehicle,
+  submitPaymentDetails,
+  submitVehicleDetail,
+  submitCustomFields,
 } from '../../store/slices/vehicleCreateSlice';
 import Step1AddTransporter from './steps/Step1AddTransporter';
 import Step2TransporterAccess from './steps/Step2TransporterAccess';
@@ -61,6 +68,17 @@ const NewVehicleScreen: React.FC = () => {
   const navigation = useNavigation();
   const dispatch = useAppDispatch();
   const currentStep = useAppSelector(s => s.vehicleCreate.currentStep);
+  const isSubmitting = useAppSelector(s => s.vehicleCreate.isSubmitting);
+  const submitError = useAppSelector(s => s.vehicleCreate.submitError);
+
+  // Show error alert when submit fails
+  useEffect(() => {
+    if (submitError) {
+      Alert.alert('Error', submitError, [
+        {text: 'OK', onPress: () => dispatch(clearSubmitError())},
+      ]);
+    }
+  }, [submitError, dispatch]);
 
   const StepContent = STEP_COMPONENTS[currentStep - 1];
   const progress = currentStep / TOTAL_STEPS;
@@ -86,17 +104,39 @@ const NewVehicleScreen: React.FC = () => {
 
   const handleSkip = () => {
     if (currentStep < TOTAL_STEPS) {
-      dispatch(nextStep());
+      // Skip advances step without API call
+      dispatch({type: 'vehicleCreate/nextStep'});
     } else {
       handleFinish();
     }
   };
 
-  const handleSave = () => {
-    if (currentStep < TOTAL_STEPS) {
-      dispatch(nextStep());
-    } else {
-      handleFinish();
+  const handleSave = async () => {
+    switch (currentStep) {
+      case 1:
+        dispatch(submitTransporter());
+        break;
+      case 2:
+        dispatch(submitTransporterAccess());
+        break;
+      case 3:
+        dispatch(submitDevice());
+        break;
+      case 4:
+        dispatch(submitVehicle());
+        break;
+      case 5:
+        dispatch(submitPaymentDetails());
+        break;
+      case 6:
+        dispatch(submitVehicleDetail());
+        break;
+      case 7:
+        await dispatch(submitCustomFields());
+        handleFinish();
+        break;
+      default:
+        break;
     }
   };
 
@@ -141,7 +181,10 @@ const NewVehicleScreen: React.FC = () => {
           </Text>
         </View>
 
-        <TouchableOpacity onPress={handleSkip} style={[styles.navSide, styles.navRight]}>
+        <TouchableOpacity
+          onPress={handleSkip}
+          style={[styles.navSide, styles.navRight]}
+          disabled={isSubmitting}>
           <Text style={styles.skipText}>Skip</Text>
           <Icon name="arrow-forward" size={16} color={Colors.primary} />
         </TouchableOpacity>
@@ -165,8 +208,12 @@ const NewVehicleScreen: React.FC = () => {
         <View style={styles.crumbRight}>
           {nextLabel && (
             <>
-              <Text style={[styles.crumbName, styles.crumbNameRight]}>{nextLabel}</Text>
-              <Text style={[styles.crumbMeta, styles.crumbMetaRight]}>Next</Text>
+              <Text style={[styles.crumbName, styles.crumbNameRight]}>
+                {nextLabel}
+              </Text>
+              <Text style={[styles.crumbMeta, styles.crumbMetaRight]}>
+                Next
+              </Text>
             </>
           )}
         </View>
@@ -183,12 +230,17 @@ const NewVehicleScreen: React.FC = () => {
       {/* Save / Next Button */}
       <View style={styles.footer}>
         <TouchableOpacity
-          style={styles.saveBtn}
+          style={[styles.saveBtn, isSubmitting && styles.saveBtnDisabled]}
           onPress={handleSave}
-          activeOpacity={0.8}>
-          <Text style={styles.saveBtnText}>
-            {currentStep === TOTAL_STEPS ? 'Finish' : 'Save'}
-          </Text>
+          activeOpacity={0.8}
+          disabled={isSubmitting}>
+          {isSubmitting ? (
+            <ActivityIndicator color={Colors.white} />
+          ) : (
+            <Text style={styles.saveBtnText}>
+              {currentStep === TOTAL_STEPS ? 'Finish' : 'Save'}
+            </Text>
+          )}
         </TouchableOpacity>
       </View>
     </View>
@@ -323,6 +375,9 @@ const styles = StyleSheet.create({
     height: 52,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  saveBtnDisabled: {
+    opacity: 0.7,
   },
   saveBtnText: {
     color: Colors.white,
